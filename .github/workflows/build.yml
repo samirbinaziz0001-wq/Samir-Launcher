@@ -64,17 +64,25 @@ jobs:
           .\cmake\vcpkg\bootstrap-vcpkg.bat -disableMetrics
           echo "VCPKG_ROOT=$PWD\cmake\vcpkg" >> $env:GITHUB_ENV
 
-      - name: Configure with CMake (windows_msvc preset)
+      - name: Configure with CMake
         shell: pwsh
         run: |
-          cmake --preset windows_msvc -B build `
-            -DCMAKE_INSTALL_PREFIX="$PWD\install" `
-            -DLauncher_PORTABLE=ON `
-            -DLauncher_APP_BINARY_NAME=samirlauncher `
-            -DLauncher_Name=SamirLauncher `
-            -DLauncher_DisplayName=SamirLauncher `
-            -DLauncher_AppID=com.samirlauncher.SamirLauncher `
-            -DBUILD_TESTING=OFF
+          $cmakeArgs = @(
+            "--preset", "default",
+            "-B", "build",
+            "-DCMAKE_BUILD_TYPE=Release",
+            "-DCMAKE_TOOLCHAIN_FILE=$PWD\cmake\vcpkg\scripts\buildsystems\vcpkg.cmake",
+            "-DCMAKE_PREFIX_PATH=$env:QT_ROOT_DIR",
+            "-DCMAKE_INSTALL_PREFIX=$PWD\install",
+            "-DLauncher_PORTABLE=ON",
+            "-DLauncher_APP_BINARY_NAME=samirlauncher",
+            "-DLauncher_Name=SamirLauncher",
+            "-DLauncher_DisplayName=SamirLauncher",
+            "-DLauncher_AppID=com.samirlauncher.SamirLauncher",
+            "-DENABLE_LTO=OFF",
+            "-DBUILD_TESTING=OFF"
+          )
+          cmake @cmakeArgs
 
       - name: Build
         shell: pwsh

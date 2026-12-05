@@ -107,8 +107,14 @@ Result<winrt::com_ptr<IShellLink>> createShellLink(const QString& path,
         winrt::check_hresult(shellLink->SetWorkingDirectory(workDir.toStdWString().c_str()));
         winrt::check_hresult(shellLink->SetIconLocation(iconPath.toStdWString().c_str(), 0));
     } catch (const winrt::hresult_error& e) {
-        const auto message = e.message();
-        return std::unexpected("Error creating shell link: " + message);
+    const auto message = e.message();
+        const auto err = QStringLiteral("Error creating shell link: %1")
+                             .arg(QString::fromWCharArray(message.c_str(), static_cast<int>(message.size())));
+        if constexpr (std::is_same_v<typename Result<winrt::com_ptr<IShellLink>>::error_type, QString>) {
+            return std::unexpected(err);
+        } else {
+            return std::unexpected(err.toStdString());
+        }
     }
 
     return shellLink;

@@ -9,9 +9,6 @@ on:
 jobs:
   build-windows-portable:
     runs-on: windows-latest
-    defaults:
-      run:
-        shell: msys2 {0}
 
     steps:
       - name: Checkout repository
@@ -19,79 +16,92 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Set up MSYS2 (UCRT64)
-        uses: msys2/setup-msys2@v2
+      - name: Set up MSVC (x64)
+        uses: ilammy/msvc-dev-cmd@v1
         with:
-          msystem: UCRT64
-          update: true
-          install: >-
-            mingw-w64-ucrt-x86_64-toolchain
-            mingw-w64-ucrt-x86_64-cmake
-            mingw-w64-ucrt-x86_64-ninja
-            mingw-w64-ucrt-x86_64-extra-cmake-modules
-            mingw-w64-ucrt-x86_64-qt6-base
-            mingw-w64-ucrt-x86_64-qt6-tools
-            mingw-w64-ucrt-x86_64-qt6-imageformats
-            mingw-w64-ucrt-x86_64-qt6-networkauth
-            mingw-w64-ucrt-x86_64-qt6-svg
-            mingw-w64-ucrt-x86_64-qt6-5compat
-            mingw-w64-ucrt-x86_64-cmark
-            mingw-w64-ucrt-x86_64-libarchive
-            mingw-w64-ucrt-x86_64-qrencode
-            mingw-w64-ucrt-x86_64-tomlplusplus
-            mingw-w64-ucrt-x86_64-zlib
-            mingw-w64-ucrt-x86_64-imagemagick
+          arch: amd64
 
-      - name: Generate Windows .ico from samirlauncher.png
-        run: |
-          if [ -f "program_info/samirlauncher.png" ]; then
-            magick program_info/samirlauncher.png \
-              -background none \
-              -define icon:auto-resize=256,128,64,48,32,16 \
-              program_info/prismlauncher.ico
-          fi
+      - name: Install Qt 6.8.3
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.8.3"
+          host: "windows"
+          target: "desktop"
+          arch: "win64_msvc2022_64"
+          modules: "qtnetworkauth qtimageformats"
+          cache: "true"
 
-      - name: Configure with CMake
+      - name: Prepare program_info branding files & icon
+        shell: pwsh
         run: |
-          cmake -B build -G Ninja \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_INSTALL_PREFIX="$(pwd)/install" \
-            -DLauncher_PORTABLE=ON \
-            -DLauncher_APP_BINARY_NAME=samirlauncher \
-            -DLauncher_Name=SamirLauncher \
-            -DLauncher_DisplayName=SamirLauncher \
-            -DENABLE_LTO=OFF \
+          $pi = "program_info"
+          $copies = @{
+            "org.prismlauncher.PrismLauncher.desktop.in"      = "com.samirlauncher.SamirLauncher.desktop.in"
+            "org.prismlauncher.PrismLauncher.metainfo.xml.in" = "com.samirlauncher.SamirLauncher.metainfo.xml.in"
+            "org.prismlauncher.PrismLauncher.svg"             = "com.samirlauncher.SamirLauncher.svg"
+            "org.prismlauncher.PrismLauncher.mime.xml"        = "com.samirlauncher.SamirLauncher.mime.xml"
+            "prismlauncher.rc.in"                             = "samirlauncher.rc.in"
+            "prismlauncher.qrc.in"                            = "samirlauncher.qrc.in"
+            "prismlauncher.manifest.in"                       = "samirlauncher.manifest.in"
+            "prismlauncher.ico"                               = "samirlauncher.ico"
+          }
+          foreach ($src in $copies.Keys) {
+            $srcPath = Join-Path $pi $src
+            $dstPath = Join-Path $pi $copies[$src]
+            if ((Test-Path $srcPath) -and !(Test-Path $dstPath)) {
+              Copy-Item $srcPath $dstPath -Force
+            }
+          }
+
+          if (Test-Path "$pi\samirlauncher.png") {
+            magick "$pi\samirlauncher.png" -background none -define icon:auto-resize=256,128,64,48,32,16 "$pi\samirlauncher.ico"
+            Copy-Item "$pi\samirlauncher.ico" "$pi\prismlauncher.ico" -Force
+          }
+
+      - name: Bootstrap vcpkg
+        shell: pwsh
+        run: |
+          .\cmake\vcpkg\bootstrap-vcpkg.bat -disableMetrics
+          echo "VCPKG_ROOT=$PWD\cmake\vcpkg" >> $env:GITHUB_ENV
+
+      - name: Configure with CMake (windows_msvc preset)
+        shell: pwsh
+        run: |
+          cmake --preset windows_msvc -B build `
+            -DCMAKE_INSTALL_PREFIX="$PWD\install" `
+            -DLauncher_PORTABLE=ON `
+            -DLauncher_APP_BINARY_NAME=samirlauncher `
+            -DLauncher_Name=SamirLauncher `
+            -DLauncher_DisplayName=SamirLauncher `
+            -DLauncher_AppID=com.samirlauncher.SamirLauncher `
             -DBUILD_TESTING=OFF
 
       - name: Build
+        shell: pwsh
         run: |
-          cmake --build build --parallel "$(nproc)"
+          cmake --build build --config Release --parallel
 
-      - name: Install & Bundle Portable Runtime DLLs
+      - name: Install & Bundle Portable Runtime
+        shell: pwsh
         run: |
-          cmake --install build --component portable || cmake --install build
-          touch install/portable.txt
+          cmake --install build --config Release --component portable --prefix "$PWD\install"
+          if ($LASTEXITCODE -ne 0) {
+            cmake --install build --config Release --prefix "$PWD\install"
+          }
 
-          EXE_PATH="$(find install -maxdepth 2 -iname '*.exe' | head -n 1)"
-          if [ -z "$EXE_PATH" ]; then
-            echo "Error: No .exe found in install/"
-            exit 1
-          fi
+          New-Item -ItemType File -Path "install\portable.txt" -Force | Out-Null
 
-          WINDEPLOY="$(command -v windeployqt6 || command -v windeployqt-qt6 || command -v windeployqt)"
-          "$WINDEPLOY" --release --no-translations "$EXE_PATH"
+          $exe = Get-ChildItem -Path "install" -Filter "*.exe" -Recurse | Select-Object -First 1
+          if (-not $exe) {
+            throw "No .exe found in install/"
+          }
 
-          ldd "$EXE_PATH" | awk '/\/ucrt64\/bin\// {print $3}' | sort -u | xargs -I{} cp -u "{}" install/
-          for dll in libgcc_s_seh-1.dll libstdc++-6.dll libwinpthread-1.dll; do
-            if [ -f "/ucrt64/bin/$dll" ]; then
-              cp -u "/ucrt64/bin/$dll" install/
-            fi
-          done
+          windeployqt --release --no-translations --compiler-runtime $exe.FullName
 
       - name: Package Portable ZIP
         shell: pwsh
         run: |
-          Compress-Archive -Path "install/*" -DestinationPath "SamirLauncher-Windows-x64-Portable.zip" -Force
+          Compress-Archive -Path "install\*" -DestinationPath "SamirLauncher-Windows-x64-Portable.zip" -Force
 
       - name: Upload Portable Artifact
         uses: actions/upload-artifact@v4

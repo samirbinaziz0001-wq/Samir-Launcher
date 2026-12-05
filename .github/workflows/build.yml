@@ -19,28 +19,28 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Set up MSYS2 (MINGW64)
+      - name: Set up MSYS2 (UCRT64)
         uses: msys2/setup-msys2@v2
         with:
-          msystem: MINGW64
+          msystem: UCRT64
           update: true
           install: >-
-            mingw-w64-x86_64-toolchain
-            mingw-w64-x86_64-cmake
-            mingw-w64-x86_64-ninja
-            mingw-w64-x86_64-extra-cmake-modules
-            mingw-w64-x86_64-qt6-base
-            mingw-w64-x86_64-qt6-tools
-            mingw-w64-x86_64-qt6-imageformats
-            mingw-w64-x86_64-qt6-networkauth
-            mingw-w64-x86_64-qt6-svg
-            mingw-w64-x86_64-qt6-5compat
-            mingw-w64-x86_64-cmark
-            mingw-w64-x86_64-libarchive
-            mingw-w64-x86_64-qrencode
-            mingw-w64-x86_64-tomlplusplus
-            mingw-w64-x86_64-zlib
-            mingw-w64-x86_64-imagemagick
+            mingw-w64-ucrt-x86_64-toolchain
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-extra-cmake-modules
+            mingw-w64-ucrt-x86_64-qt6-base
+            mingw-w64-ucrt-x86_64-qt6-tools
+            mingw-w64-ucrt-x86_64-qt6-imageformats
+            mingw-w64-ucrt-x86_64-qt6-networkauth
+            mingw-w64-ucrt-x86_64-qt6-svg
+            mingw-w64-ucrt-x86_64-qt6-5compat
+            mingw-w64-ucrt-x86_64-cmark
+            mingw-w64-ucrt-x86_64-libarchive
+            mingw-w64-ucrt-x86_64-qrencode
+            mingw-w64-ucrt-x86_64-tomlplusplus
+            mingw-w64-ucrt-x86_64-zlib
+            mingw-w64-ucrt-x86_64-imagemagick
 
       - name: Generate Windows .ico from samirlauncher.png
         run: |
@@ -78,12 +78,13 @@ jobs:
             exit 1
           fi
 
-          windeployqt6 --release --no-translations "$EXE_PATH"
+          WINDEPLOY="$(command -v windeployqt6 || command -v windeployqt-qt6 || command -v windeployqt)"
+          "$WINDEPLOY" --release --no-translations "$EXE_PATH"
 
-          ldd "$EXE_PATH" | awk '/\/mingw64\/bin\// {print $3}' | sort -u | xargs -I{} cp -u "{}" install/
+          ldd "$EXE_PATH" | awk '/\/ucrt64\/bin\// {print $3}' | sort -u | xargs -I{} cp -u "{}" install/
           for dll in libgcc_s_seh-1.dll libstdc++-6.dll libwinpthread-1.dll; do
-            if [ -f "/mingw64/bin/$dll" ]; then
-              cp -u "/mingw64/bin/$dll" install/
+            if [ -f "/ucrt64/bin/$dll" ]; then
+              cp -u "/ucrt64/bin/$dll" install/
             fi
           done
 

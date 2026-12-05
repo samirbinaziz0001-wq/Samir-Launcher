@@ -380,9 +380,10 @@ find_package(ZLIB REQUIRED)
 
 include(ECMQtDeclareLoggingCategory)
 
-####################################### Program Info #######################################
-
-set(Launcher_APP_BINARY_NAME "prismlauncher" CACHE STRING "Name of the Launcher binary")
+#######################################
+# Program Info
+#######################################
+set(Launcher_APP_BINARY_NAME "samirlauncher" CACHE STRING "Name of the Launcher binary")
 add_subdirectory(program_info)
 
 ####################################### Install layout #######################################

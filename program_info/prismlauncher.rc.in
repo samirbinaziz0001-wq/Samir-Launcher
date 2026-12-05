@@ -13,7 +13,7 @@ FILETYPE        VFT_APP
 BEGIN
         BLOCK "StringFileInfo"
         BEGIN
-                BLOCK "000004b0"
+                BLOCK "SamirLauncher"
                 BEGIN
                         VALUE "CompanyName", "@Launcher_Authors@"
                         VALUE "FileDescription", "@Launcher_DisplayName@"

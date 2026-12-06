@@ -21,7 +21,7 @@ jobs:
         with:
           arch: amd64
 
-      - name: Install Qt 6.8.3
+      - name: Install Qt 6.10.2
         uses: jurplel/install-qt-action@v4
         with:
           version: "6.10.2"
@@ -92,16 +92,18 @@ jobs:
       - name: Install & Bundle Portable Runtime
         shell: pwsh
         run: |
-          cmake --install build --config Release --component portable --prefix "$PWD\install"
-          if ($LASTEXITCODE -ne 0) {
-            cmake --install build --config Release --prefix "$PWD\install"
-          }
-
-          New-Item -ItemType File -Path "install\portable.txt" -Force | Out-Null
+          cmake --install build --config Release --prefix "$PWD\install"
 
           $exe = Get-ChildItem -Path "install" -Filter "*.exe" -Recurse | Select-Object -First 1
           if (-not $exe) {
             throw "No .exe found in install/"
+          }
+
+          $exeDir = Split-Path $exe.FullName
+          New-Item -ItemType File -Path (Join-Path $exeDir "portable.txt") -Force | Out-Null
+
+          if (Test-Path "build\vcpkg_installed\x64-windows\bin") {
+            Copy-Item "build\vcpkg_installed\x64-windows\bin\*.dll" $exeDir -Force -ErrorAction SilentlyContinue
           }
 
           windeployqt --release --no-translations --compiler-runtime $exe.FullName
